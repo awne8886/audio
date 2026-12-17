@@ -3,10 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#03090F">
+<meta name="theme-color" content="#05030A">
 <meta name="color-scheme" content="dark">
 <title>One Beep</title>
-<link rel="preload" href="libre-baskerville.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="doto.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="permanent-marker.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="inter.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="jetbrains-mono.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
@@ -17,11 +18,15 @@
 <!-- 1. Start -->
 <section id="start" class="screen page">
   <header class="topline"><span>ONE BEEP</span><span id="startInfo">48 kHz · on this device</span></header>
-  <h1 class="title big-title">One Beep</h1>
-  <p class="lede">A song, rebuilt from thousands of copies of one short sound. Everything is computed here; your files stay on this device.</p>
+  <div class="hero">
+    <h1 class="hero-title" aria-label="One Beep"><span>ONE</span><span>BEEP</span></h1>
+    <div class="hero-ghost" aria-hidden="true"><span>ONE</span><span>BEEP</span></div>
+    <p class="scrawl">a whole song, made of one tiny sound<svg viewBox="0 0 300 18" preserveAspectRatio="none" aria-hidden="true"><path d="M2 12 C 60 4, 120 16, 180 8 S 270 6, 298 10"/></svg></p>
+    <p class="lede">A song, rebuilt from thousands of copies of one short sound. Everything is computed here; your files stay on this device.</p>
+  </div>
 
   <div class="slot" id="slotSong">
-    <div class="slot-head"><span class="slot-label">SONG</span><span class="slot-len mono" id="songLen">–</span></div>
+    <div class="slot-head"><span class="slot-label"><span class="slot-num">01</span>SONG</span><span class="slot-len mono" id="songLen">–</span></div>
     <input class="slot-name" id="songTitle" value="Demo song" aria-label="Song title" spellcheck="false" autocomplete="off">
     <canvas class="slot-wave" id="songWave"></canvas>
     <div class="part" id="songPart" hidden>
@@ -36,7 +41,7 @@
   </div>
 
   <div class="slot" id="slotBeep">
-    <div class="slot-head"><span class="slot-label">BEEP</span><span class="slot-len mono" id="beepLen">–</span></div>
+    <div class="slot-head"><span class="slot-label"><span class="slot-num">02</span>BEEP</span><span class="slot-len mono" id="beepLen">–</span></div>
     <div class="slot-name static" id="beepName">Built-in beep · 440 Hz</div>
     <div class="beepwave" id="beepWaveBox">
       <canvas class="slot-wave" id="beepWave"></canvas>
@@ -53,9 +58,9 @@
   </div>
 
   <fieldset class="modes">
-    <legend class="slot-label">MODE</legend>
-    <label class="mode"><input type="radio" name="mode" value="exact" checked><span><b>Exact</b>Sounds like the song. Only the tone of your beep is used, and it disappears into the music.</span></label>
-    <label class="mode"><input type="radio" name="mode" value="keep"><span><b>Keep my sound</b>Sounds like your beep playing the song.</span></label>
+    <legend class="slot-label"><span class="slot-num">03</span>MODE</legend>
+    <label class="mode" data-n="A"><input type="radio" name="mode" value="exact" checked><span><b>Exact</b>Sounds like the song. Only the tone of your beep is used, and it disappears into the music.</span></label>
+    <label class="mode" data-n="B"><input type="radio" name="mode" value="keep"><span><b>Keep my sound</b>Sounds like your beep playing the song.</span></label>
   </fieldset>
 
   <button id="rebuild" class="btn primary wide">Rebuild</button>
@@ -65,7 +70,7 @@
 <!-- 2. Working -->
 <section id="working" class="screen page">
   <header class="topline"><span>ONE BEEP</span><span id="workMode">EXACT</span></header>
-  <h2 class="title">Rebuilding</h2>
+  <div class="workhead"><h2 class="title">Rebuilding</h2><div class="pct" id="wPct">0<small>%</small></div></div>
   <p class="lede" id="workWhat">Preparing…</p>
   <div class="workpic"><canvas id="workPic"></canvas></div>
   <div class="stats">
@@ -95,10 +100,10 @@
       <div id="glNote" class="small mono" hidden></div>
     </div>
     <div class="dials" id="dials">
-      <div class="dial"><div class="bar"></div><svg viewBox="0 0 40 24" aria-hidden="true"><path class="track" d="M4 21 A16 16 0 0 1 36 21"/><path class="arc" pathLength="100" d="M4 21 A16 16 0 0 1 36 21"/></svg><div><div class="dlabel"></div><div class="dvalue mono"></div></div></div>
-      <div class="dial"><div class="bar"></div><svg viewBox="0 0 40 24" aria-hidden="true"><path class="track" d="M4 21 A16 16 0 0 1 36 21"/><path class="arc" pathLength="100" d="M4 21 A16 16 0 0 1 36 21"/></svg><div><div class="dlabel"></div><div class="dvalue mono"></div></div></div>
-      <div class="dial"><div class="bar"></div><svg viewBox="0 0 40 24" aria-hidden="true"><path class="track" d="M4 21 A16 16 0 0 1 36 21"/><path class="arc" pathLength="100" d="M4 21 A16 16 0 0 1 36 21"/></svg><div><div class="dlabel"></div><div class="dvalue mono"></div></div></div>
-      <div class="dial"><div class="bar"></div><svg viewBox="0 0 40 24" aria-hidden="true"><path class="track" d="M4 21 A16 16 0 0 1 36 21"/><path class="arc" pathLength="100" d="M4 21 A16 16 0 0 1 36 21"/></svg><div><div class="dlabel"></div><div class="dvalue mono"></div></div></div>
+      <div class="dial"><div class="bar"></div><div class="dtop"><span class="dlabel"></span><span class="dvalue"></span></div><div class="leds" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+      <div class="dial"><div class="bar"></div><div class="dtop"><span class="dlabel"></span><span class="dvalue"></span></div><div class="leds" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+      <div class="dial"><div class="bar"></div><div class="dtop"><span class="dlabel"></span><span class="dvalue"></span></div><div class="leds" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+      <div class="dial"><div class="bar"></div><div class="dtop"><span class="dlabel"></span><span class="dvalue"></span></div><div class="leds" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
     </div>
     <p class="caption stack" id="fCap"><span id="fCapA"></span><span id="fCapB"></span></p>
     <div class="scrub" id="scrub"><div class="scrub-track"><div id="scrubFill"></div><div id="scrubMarks"></div><div id="scrubKnob"></div></div></div>
