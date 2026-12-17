@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#03090F">
+<meta name="color-scheme" content="dark">
+<title>One Beep</title>
+<link rel="preload" href="libre-baskerville.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="jetbrains-mono.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+
+<!-- 1. Start -->
+<section id="start" class="screen page">
+  <header class="topline"><span>ONE BEEP</span><span id="startInfo">48 kHz · on this device</span></header>
+  <h1 class="title big-title">One Beep</h1>
+  <p class="lede">A song, rebuilt from thousands of copies of one short sound. Everything is computed here; your files stay on this device.</p>
+
+  <div class="slot" id="slotSong">
+    <div class="slot-head"><span class="slot-label">SONG</span><span class="slot-len mono" id="songLen">–</span></div>
+    <input class="slot-name" id="songTitle" value="Demo song" aria-label="Song title" spellcheck="false" autocomplete="off">
+    <canvas class="slot-wave" id="songWave"></canvas>
+    <div class="part" id="songPart" hidden>
+      <label class="small" for="partStart">This song is longer than <span id="partLimit">6</span> minutes. Pick the part to use: <span class="mono" id="partText"></span></label>
+      <input type="range" id="partStart" min="0" max="1" step="0.1" value="0">
+    </div>
+    <div class="row">
+      <button id="songPlay" class="btn">Play</button>
+      <label class="btn file">Choose file<input type="file" id="songFile" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.oga,.opus,.flac,.webm"></label>
+    </div>
+    <p class="note" id="songNote" hidden></p>
+  </div>
+
+  <div class="slot" id="slotBeep">
+    <div class="slot-head"><span class="slot-label">BEEP</span><span class="slot-len mono" id="beepLen">–</span></div>
+    <div class="slot-name static" id="beepName">Built-in beep · 440 Hz</div>
+    <div class="beepwave" id="beepWaveBox">
+      <canvas class="slot-wave" id="beepWave"></canvas>
+      <div class="handle" id="hA" aria-label="Start"></div><div class="handle" id="hB" aria-label="End"></div>
+    </div>
+    <div class="beepinfo mono small" id="beepInfo">–</div>
+    <div class="meter" id="meter" hidden><div id="meterFill"></div><span id="meterText" class="mono small"></span></div>
+    <div class="row">
+      <button id="beepPlay" class="btn">Play</button>
+      <button id="beepRec" class="btn">Record</button>
+      <label class="btn file">Choose file<input type="file" id="beepFile" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.oga,.opus,.flac,.webm"></label>
+    </div>
+    <p class="note" id="beepNote" hidden></p>
+  </div>
+
+  <fieldset class="modes">
+    <legend class="slot-label">MODE</legend>
+    <label class="mode"><input type="radio" name="mode" value="exact" checked><span><b>Exact</b>Sounds like the song. Only the tone of your beep is used, and it disappears into the music.</span></label>
+    <label class="mode"><input type="radio" name="mode" value="keep"><span><b>Keep my sound</b>Sounds like your beep playing the song.</span></label>
+  </fieldset>
+
+  <button id="rebuild" class="btn primary wide">Rebuild</button>
+  <p class="foot small"><a href="?selftest">Self-tests</a></p>
+</section>
+
+<!-- 2. Working -->
+<section id="working" class="screen page">
+  <header class="topline"><span>ONE BEEP</span><span id="workMode">EXACT</span></header>
+  <h2 class="title">Rebuilding</h2>
+  <p class="lede" id="workWhat">Preparing…</p>
+  <div class="workpic"><canvas id="workPic"></canvas></div>
+  <div class="stats">
+    <div><span class="slot-label">SLICES DONE</span><b class="mono" id="wSlices">0</b></div>
+    <div><span class="slot-label" id="wRoundLabel">ROUND</span><b class="mono" id="wRound">–</b></div>
+    <div><span class="slot-label" id="wMatchLabel">MATCH SO FAR</span><b class="mono" id="wMatch">–</b></div>
+    <div><span class="slot-label">TIME LEFT</span><b class="mono" id="wLeft">–</b></div>
+  </div>
+  <div class="progress"><div id="wBar"></div></div>
+  <p class="small mono" id="wDetail"></p>
+  <button id="cancel" class="btn wide">Cancel</button>
+</section>
+
+<!-- 3 + 4. Film and result -->
+<section id="film" class="screen">
+  <div class="panel" id="panel">
+    <header class="topline"><span id="fTop">ONE BEEP</span><span id="fScene">01 / 14</span></header>
+    <div class="headrow">
+      <h2 class="title stack" id="fTitle"><span id="fTitleA"></span><span id="fTitleB"></span></h2>
+      <div class="bignum"><div id="fBig" class="mono">85.33 ms</div><div id="fBigLabel" class="mono">ONE COPY</div></div>
+    </div>
+    <div class="stage" id="stage">
+      <canvas id="gl"></canvas>
+      <canvas id="c2d"></canvas>
+      <div id="overlay"></div>
+      <button id="playBig" class="btn primary">Play</button>
+      <div id="glNote" class="small mono" hidden></div>
+    </div>
+    <div class="dials" id="dials">
+      <div class="dial"><div class="bar"></div><svg viewBox="0 0 40 24" aria-hidden="true"><path class="track" d="M4 21 A16 16 0 0 1 36 21"/><path class="arc" pathLength="100" d="M4 21 A16 16 0 0 1 36 21"/></svg><div><div class="dlabel"></div><div class="dvalue mono"></div></div></div>
+      <div class="dial"><div class="bar"></div><svg viewBox="0 0 40 24" aria-hidden="true"><path class="track" d="M4 21 A16 16 0 0 1 36 21"/><path class="arc" pathLength="100" d="M4 21 A16 16 0 0 1 36 21"/></svg><div><div class="dlabel"></div><div class="dvalue mono"></div></div></div>
+      <div class="dial"><div class="bar"></div><svg viewBox="0 0 40 24" aria-hidden="true"><path class="track" d="M4 21 A16 16 0 0 1 36 21"/><path class="arc" pathLength="100" d="M4 21 A16 16 0 0 1 36 21"/></svg><div><div class="dlabel"></div><div class="dvalue mono"></div></div></div>
+      <div class="dial"><div class="bar"></div><svg viewBox="0 0 40 24" aria-hidden="true"><path class="track" d="M4 21 A16 16 0 0 1 36 21"/><path class="arc" pathLength="100" d="M4 21 A16 16 0 0 1 36 21"/></svg><div><div class="dlabel"></div><div class="dvalue mono"></div></div></div>
+    </div>
+    <p class="caption stack" id="fCap"><span id="fCapA"></span><span id="fCapB"></span></p>
+    <div class="scrub" id="scrub"><div class="scrub-track"><div id="scrubFill"></div><div id="scrubMarks"></div><div id="scrubKnob"></div></div></div>
+    <div class="filmbar" id="filmbar">
+      <button id="fPause" class="btn">Pause</button>
+      <span class="mono small" id="fTime">0:00 / 1:00</span>
+      <button id="fSkip" class="btn">Skip to result</button>
+    </div>
+  </div>
+
+  <div class="result" id="result" hidden>
+    <div class="transport">
+      <button id="rPlay" class="btn">Pause</button>
+      <span class="mono small" id="rTime">0:00 / 0:00</span>
+      <div class="seg" role="group" aria-label="Listen to">
+        <button id="abOrig" class="btn">Original</button><button id="abReb" class="btn on">Rebuilt</button>
+      </div>
+    </div>
+    <div class="songmap"><canvas id="rWave"></canvas><div class="phrasebox" id="phraseBox" title="Drag to move the phrase the film shows"></div></div>
+    <p class="small note-inline">Tap the waveform to seek. Drag the box to choose the phrase the film shows.</p>
+
+    <div class="rgrid">
+      <div class="rblock">
+        <span class="slot-label">MODE</span>
+        <div class="seg"><button id="mExact" class="btn">Exact</button><button id="mKeep" class="btn">Keep my sound</button></div>
+        <p class="small mono" id="modeNote"></p>
+      </div>
+      <div class="rblock">
+        <span class="slot-label">COPIES PER SLICE <span class="mono" id="nText"></span></span>
+        <input type="range" id="nSlider" min="0" max="5" step="1" value="5" aria-label="Copies per slice">
+        <div class="row"><button id="applyN" class="btn">Apply to whole song</button><button id="loopOff" class="btn" hidden>Back to the song</button></div>
+        <p class="small mono" id="loopNote"></p>
+      </div>
+    </div>
+
+    <div class="rstats">
+      <div><span class="slot-label">MATCH</span><b class="mono" id="sMatch">–</b></div>
+      <div><span class="slot-label">OVERTONES KEPT</span><b class="mono" id="sKept">–</b></div>
+      <div><span class="slot-label">COPIES</span><b class="mono" id="sCopies">–</b></div>
+    </div>
+    <label class="small" for="rTitle">Song title</label>
+    <input class="slot-name" id="rTitle" spellcheck="false" autocomplete="off">
+    <div class="row wraprow">
+      <button id="save" class="btn primary">Save as WAV</button>
+      <button id="replay" class="btn">Replay film</button>
+      <button id="again" class="btn">Start over</button>
+    </div>
+  </div>
+</section>
+
+<!-- Self-tests -->
+<section id="selftest" class="screen page">
+  <header class="topline"><span>ONE BEEP</span><span>SELF-TESTS</span></header>
+  <h2 class="title">Self-tests</h2>
+  <pre class="mono small env" id="envInfo"></pre>
+  <ol class="tests" id="testList"></ol>
+  <p class="mono" id="testSummary">Running…</p>
+  <div class="row"><button id="copyReport" class="btn">Copy report</button><a class="btn" href="./">Back</a></div>
+</section>
+
+<div id="errors" hidden><div class="mono small" id="errText"></div><div class="row"><button id="errCopy" class="btn">Copy</button><button id="errClose" class="btn">Close</button></div></div>
+<noscript><p style="padding:20px">One Beep needs JavaScript.</p></noscript>
+</body>
+</html>
