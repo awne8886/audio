@@ -36,12 +36,12 @@ The same tests run on a computer with Node.js: `node selftest.js`.
 | `app.js` | Screens, audio playback, recording, the worker pool |
 | `dsp.js` | The maths: MDCT copies, the overtone cancelling, beep analysis, Keep my sound, the demo song, WAV files |
 | `worker.js` | Runs the heavy work off the main thread (1–4 workers) |
-| `film.js` | The 14 scenes of the film, drawn from the real data: LED-oscilloscope waves, marker notes, dot wipes |
-| `fx.js` | The look: the LED wall behind every screen (it follows the music), decoding titles, the palette |
+| `film.js` | The 14 scenes of the film, drawn from the real data: waves of light on a HUD grid, callout tags, scan sweeps |
+| `fx.js` | The look: the holographic horizon behind every screen (its skyline is the live spectrum), decoding titles, the palette |
 | `gl.js` | WebGL2 drawing of the dots, the picture and the cloud |
 | `mic-worklet.js` | Records the microphone |
 | `selftest.js` | The self-tests (browser and Node) |
-| `*.woff2` | Doto (dot-matrix), Inter and JetBrains Mono under the SIL Open Font License 1.1; Permanent Marker under the Apache License 2.0 |
+| `*.woff2` | Orbitron, Oxanium, Inter and JetBrains Mono, all under the SIL Open Font License 1.1 |
 
 ## Limits
 

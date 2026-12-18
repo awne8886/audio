@@ -1,8 +1,8 @@
 // One Beep — gl.js: the dots (WebGL2). Light adds up in a float buffer, then 1 − exp(−light), gamma 1/2.2.
 const SR = 48000, HOP = 2048, TOP = 420;
-// neon, low to high: violet, electric blue, cyan, acid lime, amber, hot pink
-const STOPS = [[40, '#7B2CFF'], [160, '#2E6BFF'], [450, '#18E6FF'], [1400, '#B6FF3A'], [4500, '#FFB21F'], [14000, '#FF2E93']];
-const BG = [6 / 255, 4 / 255, 12 / 255];
+// holographic, low to high: violet, electric blue, cyan, aqua, amber, magenta
+const STOPS = [[40, '#6A3CFF'], [160, '#2F7BFF'], [450, '#00E5FF'], [1400, '#5CFFC8'], [4500, '#FFB547'], [14000, '#FF2BD6']];
+const BG = [3 / 255, 6 / 255, 14 / 255];
 const lin = (v) => v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
 const hexLin = (h) => [1, 3, 5].map(i => lin(parseInt(h.slice(i, i + 2), 16) / 255));
 export function pitchColorCss(f) {                         // the same colour scale for HTML / 2D canvas

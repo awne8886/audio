@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#05030A">
+<meta name="theme-color" content="#02040A">
 <meta name="color-scheme" content="dark">
 <title>One Beep</title>
-<link rel="preload" href="doto.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="permanent-marker.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="orbitron.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="oxanium.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="inter.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="jetbrains-mono.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
@@ -20,8 +20,8 @@
   <header class="topline"><span>ONE BEEP</span><span id="startInfo">48 kHz · on this device</span></header>
   <div class="hero">
     <h1 class="hero-title" aria-label="One Beep"><span>ONE</span><span>BEEP</span></h1>
-    <div class="hero-ghost" aria-hidden="true"><span>ONE</span><span>BEEP</span></div>
-    <p class="scrawl">a whole song, made of one tiny sound<svg viewBox="0 0 300 18" preserveAspectRatio="none" aria-hidden="true"><path d="M2 12 C 60 4, 120 16, 180 8 S 270 6, 298 10"/></svg></p>
+    <p class="tag"><b>//</b> a whole song, made of one tiny sound</p>
+    <div class="hero-meta"><span class="chip">48 kHz</span><span class="chip">on-device</span><span class="chip m">no uploads</span></div>
     <p class="lede">A song, rebuilt from thousands of copies of one short sound. Everything is computed here; your files stay on this device.</p>
   </div>
 
@@ -72,7 +72,7 @@
   <header class="topline"><span>ONE BEEP</span><span id="workMode">EXACT</span></header>
   <div class="workhead"><h2 class="title">Rebuilding</h2><div class="pct" id="wPct">0<small>%</small></div></div>
   <p class="lede" id="workWhat">Preparing…</p>
-  <div class="workpic"><canvas id="workPic"></canvas></div>
+  <div class="workpic"><canvas id="workPic"></canvas><i aria-hidden="true"></i></div>
   <div class="stats">
     <div><span class="slot-label">SLICES DONE</span><b class="mono" id="wSlices">0</b></div>
     <div><span class="slot-label" id="wRoundLabel">ROUND</span><b class="mono" id="wRound">–</b></div>
