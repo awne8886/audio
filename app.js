@@ -2,7 +2,7 @@
 import * as D from './dsp.js';
 import { Dots, pitchColorCss } from './gl.js';
 import { createFilm, SCENES, FILM_LEN, fmtInt, fmtTime, fmtHz, fmtDb } from './film.js';
-import { holo, PAL } from './fx.js';
+import { PAL } from './fx.js';
 
 const { SR, HOP, NK, TOP } = D;
 const $ = (id) => document.getElementById(id);
@@ -13,9 +13,6 @@ const isPhone = (navigator.userAgentData && navigator.userAgentData.mobile) || /
 const LIMIT_MIN = isPhone ? 6 : 10;
 const ROWS = 512;
 const EXACT_STOPS = [1, 6, 32, 128, 512, 2048];
-
-/* ---------------- the look: a holographic horizon behind every screen ---------------- */
-const wall = holo({ reduced, getSpectrum: (buf) => { const a = audio.an; if (!a || !audio.ctx || audio.ctx.state !== 'running') return false; a.getByteFrequencyData(buf); return true; } });
 
 /* ---------------- uncaught errors: a small panel with a Copy button ---------------- */
 const errors = [];
@@ -84,7 +81,6 @@ function ensureCtx() {
     audio.gOrig = ctx.createGain(); audio.gOrig.gain.value = 0; audio.gOrig.connect(audio.gSong);
     audio.gReb = ctx.createGain(); audio.gReb.connect(audio.gSong);
     audio.gPreview = ctx.createGain(); audio.gPreview.connect(audio.master);
-    audio.an = ctx.createAnalyser(); audio.an.fftSize = 512; audio.an.smoothingTimeConstant = 0.72; audio.master.connect(audio.an);
   }
   setSession('playback');
   if (audio.ctx.state !== 'running') audio.ctx.resume().catch(() => {});
@@ -149,8 +145,6 @@ let screen_ = 'start';
 function show(name) {
   for (const s of ['start', 'working', 'film', 'selftest']) $(s).classList.toggle('on', s === name);
   screen_ = name; scrollTo(0, 0);
-  wall.set({ film: name === 'film', progress: name === 'working' ? 0 : -1 });
-  if (name !== 'film') document.documentElement.style.setProperty('--accent', PAL.cyan);
   if (name === 'film') requestAnimationFrame(() => { film.layout(); });
 }
 
@@ -184,15 +178,14 @@ async function decodeFile(file) {
 const baseName = (n) => n.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim() || 'Untitled';
 
 /* ---------------- start screen: song ---------------- */
-// a waveform as slim bars of light: real minimum and maximum per bar, a soft glow, a HUD centre line
+// a waveform as thin bars: the real minimum and maximum per bar, on a hairline
 function drawWave(canvas, chs, sel = null, opt = {}) {
   const r = canvas.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
   const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
   const g = canvas.getContext('2d'); g.clearRect(0, 0, w, h);
   const mid = Math.round(h / 2);
-  g.fillStyle = 'rgba(120,200,255,0.14)'; g.fillRect(0, mid, w, Math.max(1, dpr * 0.5));
-  for (let x = 0, k = 0; x < w; x += 12 * dpr, k++) { const L = (k % 4 ? 2 : 5) * dpr; g.fillRect(Math.round(x), 0, 1, L); g.fillRect(Math.round(x), h - L, 1, L); }
+  g.fillStyle = PAL.line; g.fillRect(0, mid, w, Math.max(1, Math.round(dpr * 0.5)));
   if (!chs) return;
   const bar = 3 * dpr, cols = Math.floor(w / bar), n = chs[0].length, step = n / cols;
   let peak = 1e-9; const lo = new Float32Array(cols), hi = new Float32Array(cols);
@@ -202,20 +195,12 @@ function drawWave(canvas, chs, sel = null, opt = {}) {
     for (const c of chs) for (let i = a; i < b && i < n; i += st) { const v = c[i]; if (v < mn) mn = v; if (v > mx) mx = v; }
     lo[x] = mn; hi[x] = mx; peak = Math.max(peak, -mn, mx);
   }
-  const s = (h / 2 - 3 * dpr) / (opt.norm ? peak : 1);
-  const gr = g.createLinearGradient(0, 0, w, 0);
-  const stops = opt.color ? [opt.color, opt.color] : [PAL.violet, PAL.blue, PAL.cyan, '#7FF4FF'];
-  stops.forEach((c, i) => gr.addColorStop(i / (stops.length - 1), c));
-  g.beginPath();
+  const s = (h / 2 - 2 * dpr) / (opt.norm ? peak : 1);
   for (let x = 0; x < cols; x++) {
-    const top = mid - Math.max(dpr * 0.75, hi[x] * s), bot = mid + Math.max(dpr * 0.75, -lo[x] * s);
-    g.rect(x * bar, top, bar - dpr, bot - top);
-  }
-  g.fillStyle = gr; g.shadowColor = opt.color || PAL.cyan; g.shadowBlur = 10 * dpr; g.fill(); g.shadowBlur = 0;
-  if (sel) {                                                     // outside the selection: faded
-    g.globalCompositeOperation = 'destination-out'; g.fillStyle = 'rgba(0,0,0,0.72)';
-    g.fillRect(0, 0, sel[0] * w, h); g.fillRect(sel[1] * w, 0, w - sel[1] * w, h);
-    g.globalCompositeOperation = 'source-over';
+    const inSel = !sel || ((x + 0.5) / cols >= sel[0] && (x + 0.5) / cols <= sel[1]);
+    const top = mid - Math.max(dpr * 0.5, hi[x] * s), bot = mid + Math.max(dpr * 0.5, -lo[x] * s);
+    g.fillStyle = inSel ? (opt.color || PAL.g1) : PAL.faint;
+    g.fillRect(x * bar, top, bar - dpr, bot - top);
   }
 }
 function setSong(buffer, title, note = '') {
@@ -286,7 +271,7 @@ function showBeep() {
   const b = state.beep, n = b.raw.length;
   $('beepLen').textContent = `${((b.b - b.a) / SR * 1000).toFixed(0)} ms`;
   $('beepInfo').textContent = beepInfoText(b.info);
-  drawWave($('beepWave'), [b.raw], [b.a / n, b.b / n], { color: PAL.cyan });
+  drawWave($('beepWave'), [b.raw], [b.a / n, b.b / n], { color: PAL.ink });
   $('hA').style.left = `${(b.a / n) * 100}%`; $('hB').style.left = `${(b.b / n) * 100}%`;
 }
 function beepSel() { const b = state.beep; return b.raw.slice(b.a, b.b); }
@@ -425,7 +410,7 @@ function workUI() {
       S = nSlices; cols = Math.min(S, 1024);
       const r = pic.getBoundingClientRect(); pic.width = cols; pic.height = 128;
       img = g.createImageData(cols, 128); for (let i = 3; i < img.data.length; i += 4) img.data[i] = 255;
-      for (let i = 0; i < img.data.length; i += 4) { img.data[i] = 3; img.data[i + 1] = 6; img.data[i + 2] = 14; }
+      for (let i = 0; i < img.data.length; i += 4) { img.data[i] = 10; img.data[i + 1] = 10; img.data[i + 2] = 11; }
       g.putImageData(img, 0, 0);
       $('workWhat').textContent = what; $('wSlices').textContent = `0 / ${fmtInt(S)}`; $('wBar').style.width = '0%'; $('wPct').firstChild.nodeValue = '0';
     },
@@ -437,7 +422,7 @@ function workUI() {
           const o = base + r * 4, q = Math.max(rowsData[o], rowsData[o + 1], rowsData[o + 2], rowsData[o + 3]);
           if (!q) continue;
           const b = bright[q], p = ((127 - r) * cols + c) * 4, k3 = r * 3;
-          const v0 = 3 + flat[k3] * b, v1 = 6 + flat[k3 + 1] * b, v2 = 14 + flat[k3 + 2] * b;
+          const v0 = 10 + flat[k3] * b, v1 = 10 + flat[k3 + 1] * b, v2 = 11 + flat[k3 + 2] * b;
           if (v0 > d[p]) d[p] = v0; if (v1 > d[p + 1]) d[p + 1] = v1; if (v2 > d[p + 2]) d[p + 2] = v2;
         }
       }
@@ -446,7 +431,7 @@ function workUI() {
     progress({ done, total, round, match, what }) {
       const el = (performance.now() - run.t0) / 1000, frac = total ? done / total : 0;
       $('wSlices').textContent = `${fmtInt(done)} / ${fmtInt(total)}`;
-      $('wPct').firstChild.nodeValue = String(Math.floor(frac * 100)); wall.set({ progress: frac });
+      $('wPct').firstChild.nodeValue = String(Math.floor(frac * 100));
       if (round !== undefined) $('wRound').textContent = round;
       if (match !== undefined) $('wMatch').textContent = match;
       $('wLeft').textContent = frac > 0.02 ? `${Math.max(0, el / frac - el).toFixed(0)} s` : '…';
@@ -893,7 +878,7 @@ function frame() {
 let lastPh = -1;
 function drawPlayhead(frac) {
   const c = $('rWave'); let el = c._ph;
-  if (!el) { el = document.createElement('div'); el.style.cssText = 'position:absolute;top:-4px;bottom:-4px;width:2px;margin-left:-1px;background:#fff;box-shadow:0 0 10px #fff,0 0 20px #00E5FF;pointer-events:none'; c.parentNode.appendChild(el); c._ph = el; }
+  if (!el) { el = document.createElement('div'); el.style.cssText = 'position:absolute;top:0;bottom:0;width:1px;margin-left:0;background:#FF5B2E;pointer-events:none'; c.parentNode.appendChild(el); c._ph = el; }
   const v = `${(Math.max(0, Math.min(1, frac)) * 100).toFixed(2)}%`; if (v !== lastPh) { el.style.left = v; lastPh = v; }
 }
 requestAnimationFrame(frame);
