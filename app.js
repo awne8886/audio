@@ -2,6 +2,7 @@
 import * as D from './dsp.js';
 import { Dots, pitchColorCss } from './gl.js';
 import { createFilm, SCENES, FILM_LEN, fmtInt, fmtTime, fmtHz, fmtDb } from './film.js';
+import { PAL } from './fx.js';
 
 const { SR, HOP, NK, TOP } = D;
 const $ = (id) => document.getElementById(id);
@@ -177,27 +178,29 @@ async function decodeFile(file) {
 const baseName = (n) => n.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim() || 'Untitled';
 
 /* ---------------- start screen: song ---------------- */
+// a waveform as thin bars: the real minimum and maximum per bar, on a hairline
 function drawWave(canvas, chs, sel = null, opt = {}) {
   const r = canvas.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
   const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
   const g = canvas.getContext('2d'); g.clearRect(0, 0, w, h);
-  g.fillStyle = '#14212B'; g.fillRect(0, Math.round(h / 2), w, Math.max(1, dpr * 0.75));
+  const mid = Math.round(h / 2);
+  g.fillStyle = PAL.line; g.fillRect(0, mid, w, Math.max(1, Math.round(dpr * 0.5)));
   if (!chs) return;
-  const n = chs[0].length, step = n / w;
-  let peak = 1e-9; const lo = new Float32Array(w), hi = new Float32Array(w);
-  for (let x = 0; x < w; x++) {
-    const a = Math.floor(x * step), b = Math.max(a + 1, Math.floor((x + 1) * step)), st = Math.max(1, Math.floor((b - a) / 64));
+  const bar = 3 * dpr, cols = Math.floor(w / bar), n = chs[0].length, step = n / cols;
+  let peak = 1e-9; const lo = new Float32Array(cols), hi = new Float32Array(cols);
+  for (let x = 0; x < cols; x++) {
+    const a = Math.floor(x * step), b = Math.max(a + 1, Math.floor((x + 1) * step)), st = Math.max(1, Math.floor((b - a) / 96));
     let mn = 0, mx = 0;
     for (const c of chs) for (let i = a; i < b && i < n; i += st) { const v = c[i]; if (v < mn) mn = v; if (v > mx) mx = v; }
     lo[x] = mn; hi[x] = mx; peak = Math.max(peak, -mn, mx);
   }
-  const s = (h / 2 - 2) / (opt.norm ? peak : 1);
-  for (let x = 0; x < w; x++) {
-    const inSel = !sel || (x / w >= sel[0] && x / w <= sel[1]);
-    g.fillStyle = inSel ? (opt.color || '#7FE3C4') : '#2A3A47';
-    const y0 = h / 2 - hi[x] * s, y1 = h / 2 - lo[x] * s;
-    g.fillRect(x, y0, 1, Math.max(dpr * 0.75, y1 - y0));
+  const s = (h / 2 - 2 * dpr) / (opt.norm ? peak : 1);
+  for (let x = 0; x < cols; x++) {
+    const inSel = !sel || ((x + 0.5) / cols >= sel[0] && (x + 0.5) / cols <= sel[1]);
+    const top = mid - Math.max(dpr * 0.5, hi[x] * s), bot = mid + Math.max(dpr * 0.5, -lo[x] * s);
+    g.fillStyle = inSel ? (opt.color || PAL.g1) : PAL.faint;
+    g.fillRect(x * bar, top, bar - dpr, bot - top);
   }
 }
 function setSong(buffer, title, note = '') {
@@ -268,7 +271,7 @@ function showBeep() {
   const b = state.beep, n = b.raw.length;
   $('beepLen').textContent = `${((b.b - b.a) / SR * 1000).toFixed(0)} ms`;
   $('beepInfo').textContent = beepInfoText(b.info);
-  drawWave($('beepWave'), [b.raw], [b.a / n, b.b / n], { color: '#7FE3C4' });
+  drawWave($('beepWave'), [b.raw], [b.a / n, b.b / n], { color: PAL.ink });
   $('hA').style.left = `${(b.a / n) * 100}%`; $('hB').style.left = `${(b.b / n) * 100}%`;
 }
 function beepSel() { const b = state.beep; return b.raw.slice(b.a, b.b); }
@@ -407,9 +410,9 @@ function workUI() {
       S = nSlices; cols = Math.min(S, 1024);
       const r = pic.getBoundingClientRect(); pic.width = cols; pic.height = 128;
       img = g.createImageData(cols, 128); for (let i = 3; i < img.data.length; i += 4) img.data[i] = 255;
-      for (let i = 0; i < img.data.length; i += 4) { img.data[i] = 3; img.data[i + 1] = 9; img.data[i + 2] = 15; }
+      for (let i = 0; i < img.data.length; i += 4) { img.data[i] = 10; img.data[i + 1] = 10; img.data[i + 2] = 11; }
       g.putImageData(img, 0, 0);
-      $('workWhat').textContent = what; $('wSlices').textContent = `0 / ${fmtInt(S)}`; $('wBar').style.width = '0%';
+      $('workWhat').textContent = what; $('wSlices').textContent = `0 / ${fmtInt(S)}`; $('wBar').style.width = '0%'; $('wPct').firstChild.nodeValue = '0';
     },
     chunk(s0, rowsData, count) {                     // paint the picture as chunks finish
       const d = img.data;
@@ -419,7 +422,7 @@ function workUI() {
           const o = base + r * 4, q = Math.max(rowsData[o], rowsData[o + 1], rowsData[o + 2], rowsData[o + 3]);
           if (!q) continue;
           const b = bright[q], p = ((127 - r) * cols + c) * 4, k3 = r * 3;
-          const v0 = 3 + flat[k3] * b, v1 = 9 + flat[k3 + 1] * b, v2 = 15 + flat[k3 + 2] * b;
+          const v0 = 10 + flat[k3] * b, v1 = 10 + flat[k3 + 1] * b, v2 = 11 + flat[k3 + 2] * b;
           if (v0 > d[p]) d[p] = v0; if (v1 > d[p + 1]) d[p + 1] = v1; if (v2 > d[p + 2]) d[p + 2] = v2;
         }
       }
@@ -428,6 +431,7 @@ function workUI() {
     progress({ done, total, round, match, what }) {
       const el = (performance.now() - run.t0) / 1000, frac = total ? done / total : 0;
       $('wSlices').textContent = `${fmtInt(done)} / ${fmtInt(total)}`;
+      $('wPct').firstChild.nodeValue = String(Math.floor(frac * 100));
       if (round !== undefined) $('wRound').textContent = round;
       if (match !== undefined) $('wMatch').textContent = match;
       $('wLeft').textContent = frac > 0.02 ? `${Math.max(0, el / frac - el).toFixed(0)} s` : '…';
@@ -535,7 +539,8 @@ async function computePhrase() {
 const ui = {
   stage: $('stage'), c2d: $('c2d'), gl: $('gl'), overlay: $('overlay'),
   titleA: $('fTitleA'), titleB: $('fTitleB'), capA: $('fCapA'), capB: $('fCapB'), big: $('fBig'), bigLabel: $('fBigLabel'), scene: $('fScene'),
-  dials: [...document.querySelectorAll('.dial')].map(root => ({ root, label: root.querySelector('.dlabel'), value: root.querySelector('.dvalue'), arc: root.querySelector('.arc'), bar: root.querySelector('.bar') })),
+  dials: [...document.querySelectorAll('.dial')].map(root => ({ root, label: root.querySelector('.dlabel'), value: root.querySelector('.dvalue'), leds: [...root.querySelectorAll('.leds i')], bar: root.querySelector('.bar') })),
+  panel: $('panel'),
 };
 const dots = new Dots($('gl'));
 if (!dots.ok) { $('glNote').hidden = false; $('glNote').textContent = dots.why || 'WebGL2 unavailable: the dots can\u2019t be drawn here.'; }
@@ -583,7 +588,7 @@ function openFilm() {
   $('playBig').hidden = false; $('playBig').textContent = 'Play';
   film_.started = false; film_.paused = true; film_.result = false; film_.loop = null;
   stopAll();
-  requestAnimationFrame(() => { film.layout(); film.draw(0); });
+  requestAnimationFrame(() => { film.layout(); film.draw(0, { idle: true }); });
 }
 $('playBig').onclick = (e) => { e.stopPropagation(); startFilm(film_.started ? filmTime() : 0); };
 function filmTime() { return film_.started ? ctxNow() - film_.t0 : 0; }
@@ -674,7 +679,7 @@ $('rPlay').onclick = () => {
 };
 // the song map: waveform, playhead, the phrase box
 function drawSongMap() {
-  const c = $('rWave'); drawWave(c, state.song.chs, null, { norm: true, color: '#2E4A58' });
+  const c = $('rWave'); drawWave(c, state.song.chs, null, { norm: true });
   const dur = state.song.len / SR, box = $('phraseBox'), ph = state.phrase;
   box.style.left = `${ph.P * HOP / SR / dur * 100}%`; box.style.width = `${ph.phraseLen / SR / dur * 100}%`;
 }
@@ -856,7 +861,7 @@ function frame() {
     if (!film_.loop && pos >= dur - 0.02 && !film_.paused) { film_.paused = true; $('rPlay').textContent = 'Play'; }
   } else {
     const t = film_.started ? filmTime() : 0;
-    film.draw(t);
+    film.draw(t, { idle: !film_.started });
     $('scrubFill').style.width = `${(Math.min(t, FILM_LEN) / FILM_LEN * 100).toFixed(2)}%`;
     $('scrubKnob').style.left = `${(Math.min(t, FILM_LEN) / FILM_LEN * 100).toFixed(2)}%`;
     $('fTime').textContent = `${fmtTime(t, 0)} / 1:00`;
@@ -873,7 +878,7 @@ function frame() {
 let lastPh = -1;
 function drawPlayhead(frac) {
   const c = $('rWave'); let el = c._ph;
-  if (!el) { el = document.createElement('div'); el.style.cssText = 'position:absolute;top:0;bottom:0;width:1px;background:#F2F6F8;pointer-events:none'; c.parentNode.appendChild(el); c._ph = el; }
+  if (!el) { el = document.createElement('div'); el.style.cssText = 'position:absolute;top:0;bottom:0;width:1px;margin-left:0;background:#FF5B2E;pointer-events:none'; c.parentNode.appendChild(el); c._ph = el; }
   const v = `${(Math.max(0, Math.min(1, frac)) * 100).toFixed(2)}%`; if (v !== lastPh) { el.style.left = v; lastPh = v; }
 }
 requestAnimationFrame(frame);

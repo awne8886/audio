@@ -1,7 +1,8 @@
 // One Beep — gl.js: the dots (WebGL2). Light adds up in a float buffer, then 1 − exp(−light), gamma 1/2.2.
 const SR = 48000, HOP = 2048, TOP = 420;
-const STOPS = [[40, '#2F6BFF'], [160, '#2FC6E0'], [450, '#4FE3B5'], [1400, '#F2B65A'], [4500, '#FF7A59'], [14000, '#E58AE8']];
-const BG = [3 / 255, 9 / 255, 15 / 255];
+// quiet, low to high: slate, grey, light grey, white, pale coral, the accent orange
+const STOPS = [[40, '#4C5260'], [160, '#7A818E'], [450, '#B3B8C1'], [1400, '#EDEDEF'], [4500, '#F2B6A2'], [14000, '#FF5B2E']];
+const BG = [10 / 255, 10 / 255, 11 / 255];
 const lin = (v) => v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
 const hexLin = (h) => [1, 3, 5].map(i => lin(parseInt(h.slice(i, i + 2), 16) / 255));
 export function pitchColorCss(f) {                         // the same colour scale for HTML / 2D canvas
@@ -125,7 +126,7 @@ void main() {
     float x = uv.x * u_vw;
     float m = x <= u_ph ? 1.0 : u_dim;
     float d = (x - u_ph) / u_fw;
-    m *= 1.0 + 2.5 * exp(-d * d);
+    m *= 1.0 + 0.8 * exp(-d * d);
     l *= m;
   }
   vec3 c = pow(1.0 - exp(-l), vec3(1.0 / 2.2));
@@ -268,7 +269,7 @@ export class Dots {
     this.quadPass(B, q1); gl.bindTexture(gl.TEXTURE_2D, q2.tex); gl.uniform2f(B.u.u_dir, 0, 1 / q1.h); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     return q1;
   }
-  composite(light, blur, { mask = 0, ph = 0, dim = 0.12, glow = 0.18 } = {}) {
+  composite(light, blur, { mask = 0, ph = 0, dim = 0.12, glow = 0.06 } = {}) {
     const gl = this.gl, C = this.P.comp;
     this.quadPass(C, null);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, light.tex); gl.uniform1i(C.u.u_light, 0);
@@ -319,7 +320,7 @@ export class Dots {
     gl.uniform2f(P.u.u_view, this.canvas.width, this.canvas.height);
     gl.uniform1f(P.u.u_v0, v0); gl.uniform1f(P.u.u_v1, v1); gl.uniform1f(P.u.u_fill, fill); gl.uniform1f(P.u.u_len, len); gl.uniform1f(P.u.u_gain, this.float ? 1.6 : 1.2);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    this.composite(light, this.blurFrom(light), { glow: 0.15 });
+    this.composite(light, this.blurFrom(light), { glow: 0.05 });
   }
 
   // the cloud (scene 14 and the result screen)
@@ -341,7 +342,7 @@ export class Dots {
     gl.bindVertexArray(this.cloudVao);
     if (s1 > s0) gl.drawArrays(gl.POINTS, s0 * TOP, (s1 - s0) * TOP);
     gl.bindVertexArray(null);
-    this.composite(light, this.blurFrom(light), { glow: 0.17 });
+    this.composite(light, this.blurFrom(light), { glow: 0.06 });
   }
 }
 

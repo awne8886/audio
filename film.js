@@ -1,10 +1,12 @@
 // One Beep — film.js: the 60-second film. Every scene is a pure function of time t.
 import { copyWave, pitchOf, SR, HOP, LEN, COPY_MS } from './dsp.js';
 import { pitchColorCss } from './gl.js';
+import { PAL } from './fx.js';
 
 export const FILM_LEN = 60;
-const C = { bg: '#03090F', hair: '#14212B', text: '#F2F6F8', label: '#7C8894', mint: '#7FE3C4', amber: '#F2B65A', coral: '#FF7A59', peri: '#8FA8FF' };
-export const SIX = ['#7FE3C4', '#FF7A59', '#F5D67A', '#6FA8FF', '#B08CFF', '#F59AC8'];
+const C = { bg: PAL.bg, hair: PAL.line, text: PAL.ink, label: PAL.label, mint: PAL.ink, amber: PAL.g2, coral: PAL.accent, peri: PAL.g3, cyan: PAL.g1, yellow: PAL.g1 };
+export const SIX = [PAL.accent, PAL.ink, PAL.g1, PAL.g2, PAL.g3, PAL.g4];
+const INK = PAL.ink;
 
 export const SCENES = [
   [0.00, 'This is your beep.', 'One short sound, faded in and out.'],
@@ -84,6 +86,7 @@ export function createFilm(ui, dots) {
     if (ui.c2d.width !== cw || ui.c2d.height !== ch) { ui.c2d.width = cw; ui.c2d.height = ch; }
     dots.resize(W, H, dpr);
   }
+  if (document.fonts && document.fonts.load) document.fonts.load('500 12px Inter').catch(() => {});
 
   // ---------- text, big number, dials, labels ----------
   function setText(el, s) { if (textCache.get(el) !== s) { el.textContent = s; textCache.set(el, s); } }
@@ -96,27 +99,24 @@ export function createFilm(ui, dots) {
     if (sc.i === 13 && fd.mode === 'keep') return 'Your beep, playing the song.';
     return fill(sc.caption);
   }
-  function crossText(t, A, B, get) {                        // titles and captions cross-fade in 250 ms
-    for (let k = 1; k < SCENES.length; k++) {
-      const b = SCENES[k].t0;
-      if (Math.abs(t - b) < FADE / 2) {
-        const u = (t - (b - FADE / 2)) / FADE;
-        setText(A, get(SCENES[k - 1])); setOp(A, 1 - u); setText(B, get(SCENES[k])); setOp(B, u); return;
-      }
-    }
-    setText(A, get(SCENES[sceneAt(t)])); setOp(A, 1); setText(B, ''); setOp(B, 0);
+  // titles decode from LED noise, captions type themselves out; both from t alone
+  function sceneText(t, idle) {
+    const i = sceneAt(Math.min(t, FILM_LEN - 1e-6)), sc = SCENES[i];
+    const still = idle || fd.reduced;
+    setText(ui.titleA, fill(sc.title)); setOp(ui.titleA, still ? 1 : ease((t - sc.t0) / 0.35));
+    setText(ui.capA, captionOf(sc)); setOp(ui.capA, still ? 1 : ease((t - sc.t0 - 0.15) / 0.45));
+    setText(ui.titleB, ''); setText(ui.capB, '');
   }
   function setDials(list) {
     list.forEach((d, i) => {
       const el = ui.dials[i];
       setText(el.label, d.label); setText(el.value, d.value);
-      const frac = clamp(d.frac || 0, 0, 1), dash = `${(frac * 100).toFixed(2)} 100`;
-      if (el._dash !== dash) { el.arc.style.strokeDasharray = dash; el._dash = dash; }
+      const frac = clamp(d.frac || 0, 0, 1), n = Math.round(frac * el.leds.length);
+      if (el._n !== n) { el.leds.forEach((l, k) => l.classList.toggle('on', k < n)); el._n = n; }
       const col = d.color || C.mint;
-      if (el.arc.style.stroke !== col) el.arc.style.stroke = col;
+      if (el._c !== col) { el.root.style.setProperty('--c', col); el._c = col; }
       const on = d.active ? '1' : '0';
       if (el.root.dataset.active !== on) { el.root.dataset.active = on; }
-      if (el.bar.style.background !== col) el.bar.style.background = col;
     });
   }
   let labelsUsed = 0;
@@ -137,7 +137,7 @@ export function createFilm(ui, dots) {
   }
   function endLabels() { for (let i = labelsUsed; i < labelPool.length; i++) if (!labelPool[i].hidden) labelPool[i].hidden = true; labelsUsed = 0; }
 
-  // ---------- 2D waves ----------
+  // ---------- 2D waves: thin lines ----------
   // draw samples a[i0..i1) between x0 and x1 around yc. scale: pixels per unit. f: lowest pitch, decides line or band
   function drawWave(a, i0, i1, x0, x1, yc, scale, color, f, { width = 1, alpha = 1, glow = true, band = null } = {}) {
     const n = i1 - i0, px = (x1 - x0) * dpr, spp = n / px, X0 = x0 * dpr, Y = yc * dpr, S = scale * dpr;
@@ -157,9 +157,7 @@ export function createFilm(ui, dots) {
       for (let c = 1; c < cols; c++) ctx.lineTo(X0 + c, Y - hi[c] * S);
       for (let c = cols - 1; c >= 0; c--) ctx.lineTo(X0 + c, Y - lo[c] * S - 0.6 * dpr);
       ctx.closePath();
-      ctx.fillStyle = color;
-      if (glow) { ctx.globalAlpha = alpha * 0.18; ctx.lineWidth = 5 * dpr; ctx.strokeStyle = color; ctx.lineJoin = 'round'; ctx.stroke(); }
-      ctx.globalAlpha = alpha * 0.9; ctx.fill();
+      ctx.fillStyle = color; ctx.globalAlpha = alpha * 0.85; ctx.fill();
     } else {
       ctx.beginPath();
       const step = Math.max(1, spp / 2);
@@ -170,31 +168,66 @@ export function createFilm(ui, dots) {
         if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
       }
       ctx.strokeStyle = color; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-      if (glow) {
-        ctx.globalAlpha = alpha * 0.07; ctx.lineWidth = 7 * dpr * width; ctx.stroke();
-        ctx.globalAlpha = alpha * 0.22; ctx.lineWidth = 3.2 * dpr * width; ctx.stroke();
-      }
-      ctx.globalAlpha = alpha; ctx.lineWidth = 1.3 * dpr * width; ctx.stroke();
+      ctx.globalAlpha = alpha; ctx.lineWidth = (glow ? 1.4 : 1) * dpr * width; ctx.stroke();
     }
     ctx.globalAlpha = 1;
   }
   function hline(y, x0, x1, color = C.hair) { ctx.fillStyle = color; ctx.fillRect(x0 * dpr, Math.round(y * dpr), (x1 - x0) * dpr, Math.max(1, dpr * 0.75)); }
   function vline(x, y0, y1, color = C.hair, w = 0.75) { ctx.fillStyle = color; ctx.fillRect(Math.round(x * dpr), y0 * dpr, Math.max(1, dpr * w), (y1 - y0) * dpr); }
-  function dot(x, y, r = 3.2) {
-    ctx.fillStyle = '#FFFFFF';
-    ctx.globalAlpha = 0.15; ctx.beginPath(); ctx.arc(x * dpr, y * dpr, r * 2.6 * dpr, 0, 7); ctx.fill();
-    ctx.globalAlpha = 0.35; ctx.beginPath(); ctx.arc(x * dpr, y * dpr, r * 1.6 * dpr, 0, 7); ctx.fill();
-    ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(x * dpr, y * dpr, r * dpr, 0, 7); ctx.fill();
+  function dot(x, y, r = 3, col = PAL.ink, a = 1) {
+    ctx.fillStyle = col;
+    ctx.globalAlpha = 0.18 * a; ctx.beginPath(); ctx.arc(x * dpr, y * dpr, r * 2.2 * dpr, 0, 7); ctx.fill();
+    ctx.globalAlpha = a; ctx.beginPath(); ctx.arc(x * dpr, y * dpr, r * dpr, 0, 7); ctx.fill();
+    ctx.globalAlpha = 1;
   }
-  // the white dot that rides along a wave while a copy sounds
+  // the white dot that rides along a wave while a copy sounds, with a comet tail and a ring of LEDs as it starts
   function ride(t, times, a, i0, i1, x0, x1, yc, scale) {
     if (fd.reduced) return;
+    const acc = PAL.accent;
     for (const s of times) {
       if (t < s || t > s + RIDE) continue;
-      const u = (t - s) / RIDE, i = i0 + Math.floor(u * (i1 - i0)), w = Math.max(1, Math.floor((i1 - i0) / ((x1 - x0) * 2)));
-      let v = 0; for (let j = i; j < i + w; j++) v += (j >= 0 && j < a.length ? a[j] : 0); v /= w;
-      dot(x0 + u * (x1 - x0), yc - v * scale);
+      const u = (t - s) / RIDE, w = Math.max(1, Math.floor((i1 - i0) / ((x1 - x0) * 2)));
+      const yAt = (uu) => { const i = i0 + Math.floor(uu * (i1 - i0)); let v = 0; for (let j = i; j < i + w; j++) v += (j >= 0 && j < a.length ? a[j] : 0); return yc - v / w * scale; };
+      for (let k = 6; k >= 1; k--) { const uu = u - k * 0.01; if (uu < 0) continue; dot(x0 + uu * (x1 - x0), yAt(uu), 1.6, acc, 0.35 * (1 - k / 7)); }
+      dot(x0 + u * (x1 - x0), yAt(u), 3, acc);
     }
+  }
+
+  // ---------- notes: small text that fades in, thin leader lines ----------
+  const inkOf = (t, t0, dur = 0.5) => fd.reduced ? (t >= t0 ? 1 : 0) : ease((t - t0) / dur);
+  function noteFade(t, until) { return clamp((until - t) / 0.15, 0, 1); }
+  // a note: text on a patch of background so it stays readable over a wave. Returns its right edge.
+  function tag(str, x, y, u, { color = PAL.label, align = 'left', a = 1, size = 12 } = {}) {
+    if (u <= 0 || a <= 0) return x;
+    ctx.font = `500 ${size * dpr}px Inter, system-ui, sans-serif`; ctx.textBaseline = 'middle';
+    const tw = ctx.measureText(str).width / dpr, bw = tw + 12, bh = size + 10;
+    const bx = align === 'right' ? x - bw : align === 'center' ? x - bw / 2 : x;
+    ctx.globalAlpha = a * u;
+    ctx.fillStyle = PAL.bg; ctx.fillRect(bx * dpr, (y - bh / 2) * dpr, bw * dpr, bh * dpr);
+    ctx.fillStyle = color; ctx.fillText(str, (bx + 6) * dpr, (y + 0.5) * dpr);
+    ctx.globalAlpha = 1;
+    return bx + bw;
+  }
+  // a thin line through points, drawn as far as u, with a small dot where it starts and an optional arrowhead
+  function lead(pts, u, color, { a = 1, arrow = false, dash = false } = {}) {
+    if (u <= 0 || a <= 0) return;
+    let total = 0; const segs = [];
+    for (let k = 2; k < pts.length; k += 2) { const l = Math.hypot(pts[k] - pts[k - 2], pts[k + 1] - pts[k - 1]); segs.push(l); total += l; }
+    let rem = total * u, ex = pts[0], ey = pts[1], th = 0;
+    ctx.strokeStyle = color; ctx.lineWidth = dpr; ctx.globalAlpha = a * 0.8; if (dash) ctx.setLineDash([3 * dpr, 3 * dpr]);
+    ctx.beginPath(); ctx.moveTo(pts[0] * dpr, pts[1] * dpr);
+    for (let k = 2, s = 0; k < pts.length && rem > 0; k += 2, s++) {
+      const l = segs[s], f = Math.min(1, rem / l);
+      ex = pts[k - 2] + (pts[k] - pts[k - 2]) * f; ey = pts[k - 1] + (pts[k + 1] - pts[k - 1]) * f; th = Math.atan2(pts[k + 1] - pts[k - 1], pts[k] - pts[k - 2]);
+      ctx.lineTo(ex * dpr, ey * dpr); rem -= l;
+    }
+    ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = color; ctx.beginPath(); ctx.arc(pts[0] * dpr, pts[1] * dpr, 2 * dpr, 0, 6.2832); ctx.fill();
+    if (arrow && u > 0.9) {
+      const L = 6;
+      ctx.beginPath(); ctx.moveTo((ex - Math.cos(th - 0.5) * L) * dpr, (ey - Math.sin(th - 0.5) * L) * dpr); ctx.lineTo(ex * dpr, ey * dpr); ctx.lineTo((ex - Math.cos(th + 0.5) * L) * dpr, (ey - Math.sin(th + 0.5) * L) * dpr); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
   }
 
   // ---------- the parameters of scenes 1–6 ----------
@@ -212,7 +245,7 @@ export function createFilm(ui, dots) {
       { label: 'PITCH', value: fmtHz(f), frac: Math.log(f / 40) / Math.log(400), color: C.mint, active: active === 0 },
       { label: 'LEVEL', value: fmtDb(levelDb(c)), frac: (levelDb(c) + 96) / 96, color: C.amber, active: active === 1 },
       { label: 'POLARITY', value: pol >= 0 ? '+' : '−', frac: (1 - pol) / 2, color: C.coral, active: active === 2 },
-      { label: 'OFFSET', value: `${offMs.toFixed(2)} ms`, frac: offMs / COPY_MS, color: C.peri, active: active === 3 },
+      { label: 'OFFSET', value: `${offMs.toFixed(2)} ms`, frac: offMs / COPY_MS, color: C.cyan, active: active === 3 },
     ];
   }
   const mixColor = (a, b, u) => { const p = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)); const x = p(a), y = p(b); return `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * u)).join(',')})`; };
@@ -225,7 +258,7 @@ export function createFilm(ui, dots) {
     if (lastStep > -Infinity && t < 7.92) {
       const G = params(lastStep - 1e-4);
       const gw = wave(G.pitch.v, G.level.v * G.pol.v);
-      drawWave(gw, 0, LEN, x0, x1, yc, scale, C.label, G.pitch.v, { glow: false, alpha: 0.45, width: 0.75 });
+      drawWave(gw, 0, LEN, x0, x1, yc, scale, C.label, G.pitch.v, { glow: false, alpha: 0.35, width: 0.7 });
     }
     const p = P.pol.v, w = wave(P.pitch.v, P.level.v * p);
     const col = mixColor(C.mint, C.coral, clamp((1 - p) / 2, 0, 1));
@@ -234,6 +267,30 @@ export function createFilm(ui, dots) {
     label('0 ms', x0, yc + H * 0.42, { cls: 'tick' }); label(`${COPY_MS.toFixed(2)} ms`, x1, yc + H * 0.42, { cls: 'tick', right: true });
     const active = i === 1 ? 0 : i === 2 ? 1 : i === 3 ? 2 : -1;
     setDials(copyDials(P.pitch.v, P.level.v, p, 0, active));
+    // the notes
+    const sc = SCENES[i], fa = noteFade(t, sc.t1);
+    if (i === 0) {
+      tag('Your beep', W * 0.05, Math.max(16, H * 0.05), inkOf(t, 0.9, 0.6), { color: PAL.label, a: fa });
+    } else if (i === 1) {
+      const up = 2.90 - LEAD;
+      if (t < up + 0.05) {
+        const a = clamp((up + 0.05 - t) / 0.12, 0, 1);
+        lead([W * 0.9, H * 0.36, W * 0.9, H * 0.09], inkOf(t, 2.10 - LEAD, 0.3), PAL.label, { a, arrow: true });
+        tag('+\u00bd octave', W * 0.9 - 10, H * 0.09, inkOf(t, 2.10 - LEAD + 0.15, 0.5), { color: PAL.label, align: 'right', a });
+      } else {
+        lead([W * 0.9, H * 0.64, W * 0.9, H * 0.91], inkOf(t, up + 0.05, 0.3), PAL.label, { a: fa, arrow: true });
+        tag(`\u2193 ${fmtHz(fd.f1)}`, W * 0.9 - 10, H * 0.91, inkOf(t, up + 0.15, 0.5), { color: PAL.label, align: 'right', a: fa });
+      }
+    } else if (i === 2) {
+      lead([W * 0.5, H * 0.26, W * 0.58, H * 0.09], inkOf(t, 4.60 - LEAD + 0.05, 0.3), PAL.label, { a: fa });
+      tag('Level \u22127 dB', W * 0.58 + 6, H * 0.09, inkOf(t, 4.60 - LEAD + 0.2, 0.5), { color: PAL.label, a: fa });
+      tag('Same pitch', W * 0.07, H * 0.91, inkOf(t, 4.75, 0.5), { color: PAL.ink, a: fa });
+    } else if (i === 3) {
+      lead([W * 0.025, H * 0.5, W * 0.025, H * 0.22], inkOf(t, 6.30 - LEAD, 0.3), PAL.accent, { a: fa, arrow: true });
+      lead([W * 0.025, H * 0.5, W * 0.025, H * 0.78], inkOf(t, 6.30 - LEAD, 0.3), PAL.accent, { a: fa, arrow: true });
+      tag('Polarity inverted', W * 0.5, H * 0.08, inkOf(t, 6.30 - LEAD + 0.1, 0.5), { color: PAL.accent, a: fa, align: 'center' });
+      tag('Restored', W * 0.5, H * 0.92, inkOf(t, 7.20 - LEAD + 0.1, 0.5), { color: PAL.label, a: fa, align: 'center' });
+    }
   }
   function sceneLanes(t, i) {                                 // 5–6: A, B, A + B over 128 ms
     const P = params(t), N = LEN + HOP, mx = W * 0.05, x0 = mx, x1 = W - mx, lh = H / 3;
@@ -245,13 +302,24 @@ export function createFilm(ui, dots) {
     lanes.forEach(([name, a, col], k) => {
       const yc = lh * (k + 0.5);
       hline(yc, x0, x1);
-      if (k === 1 && P.off.at > -Infinity && off > 0) drawWave(B, 0, N, x0, x1, yc, scale, C.label, fd.f1, { glow: false, alpha: 0.4, width: 0.75 });
+      if (k === 1 && P.off.at > -Infinity && off > 0) drawWave(B, 0, N, x0, x1, yc, scale, C.label, fd.f1, { glow: false, alpha: 0.35, width: 0.7 });
       drawWave(a, 0, N, x0, x1, yc, scale, col, fd.f1, { band: null });
       label(name, x0, lh * k + 6, { cls: 'tick' });
     });
     ride(t, [8.75, 9.50], sum, 0, N, x0, x1, lh * 2.5, scale);
     label('0 ms', x0, H - 16, { cls: 'tick' }); label('128 ms', x1, H - 16, { cls: 'tick', right: true });
     setDials(copyDials(fd.f1, fd.c1, -1, off / SR * 1000, i === 4 ? 2 : 3));
+    const fa = noteFade(t, SCENES[i].t1);
+    if (i === 4) {
+      tag('A + B = silence', x1 - 4, lh * 2 + 16, inkOf(t, 8.1, 0.5), { color: PAL.label, align: 'right', a: fa });
+    } else {
+      const xo = x0 + (x1 - x0) * off / N, yA = lh * 1.5 - lh * 0.36;
+      if (off > 4) {
+        lead([x0, yA, xo, yA], inkOf(t, 8.75, 0.3), PAL.label, { a: fa, arrow: true, dash: true });
+        tag(`+${(off / SR * 1000).toFixed(2)} ms`, xo + 10, yA, inkOf(t, 8.85, 0.45), { color: PAL.label, a: fa });
+      }
+      tag('Signal restored', W * 0.5, H - 30, inkOf(t, 9.0, 0.5), { color: PAL.label, a: fa, align: 'center' });
+    }
   }
   function sceneRows(t, i) {                                  // 7–8
     const rowsH = H * 0.7, rh = rowsH / 6, textW = Math.min(W * 0.5, 210), x0 = textW, x1 = W - W * 0.03;
@@ -271,25 +339,31 @@ export function createFilm(ui, dots) {
     fd.six.forEach((s, k) => { if (lit[k]) { const w = wave(s.f, s.c); for (let n = 0; n < LEN; n++) sum[n] += w[n]; } });
     const sy = rowsH + (H - rowsH) * 0.55, sscale = ((H - rowsH) * 0.4) / fd.sixSumPeak;
     hline(sy, x0, x1);
-    const sumCol = i === 7 ? mixColor('#9AA6B1', '#FFFFFF', dim8) : '#9AA6B1';
+    const sumCol = i === 7 ? mixColor('#9EA2AA', '#FFFFFF', dim8) : '#9EA2AA';
     drawWave(sum, 0, LEN, x0, x1, sy, sscale, sumCol, fd.f1, { width: i === 7 ? 1 + 0.4 * dim8 : 1 });
     label('SUM', 4, sy, { cls: 'tick', mid: true });
     T7.forEach((s, k) => ride(t, [s], wave(fd.six[k].f, fd.six[k].c), 0, LEN, x0, x1, rh * (k + 0.5), scale));
     ride(t, T8, sum, 0, LEN, x0, x1, sy, sscale);
     const s = fd.six[Math.max(0, last)];
     setDials(copyDials(s.f, Math.abs(s.c), s.c < 0 ? -1 : 1, 0, -1).map((d, k) => ({ ...d, color: last >= 0 ? SIX[last] : C.label, frac: k === 2 ? (s.c < 0 ? 1 : 0) : d.frac })));
+    const fa = noteFade(t, SCENES[i].t1);
+    if (i === 6) tag('Top 6 \u00b7 right now', W * 0.04, rowsH + 12, inkOf(t, 10.4, 0.6), { color: PAL.label, a: fa });
+    else {
+      const ex = tag(`= the song at ${fmtTime(fd.momentTime)}`, W * 0.04, rowsH + 12, inkOf(t, 14.9, 0.6), { color: PAL.label, a: fa });
+      lead([x0 + (x1 - x0) * 0.18, sy - 6, x0 + (x1 - x0) * 0.18, rowsH + 12, ex + 4, rowsH + 12].slice(0, ex + 4 < x0 + (x1 - x0) * 0.18 ? 6 : 4), inkOf(t, 15.2, 0.35), PAL.label, { a: fa });
+    }
   }
   function passRect() { const strip = Math.max(44, H * 0.13); const x = Math.max(36, W * 0.1); return [x, 8, W * 0.96 - x, H - strip - 18]; }
   function scenePasses(t, p) {                                // 9–12
     const r = passRect(), dur = fd.passDur, tau = clamp(t - PASS_START[p], 0, dur), phX = r[0] + tau / dur * r[2];
     dots.drawPass(p, r, phX);
     hline(r[1] + r[3] / 2, r[0], r[0] + r[2]);
-    vline(phX, r[1], r[1] + r[3], 'rgba(242,246,248,0.35)');
+    vline(phX, r[1], r[1] + r[3], 'rgba(255,255,255,0.55)', 1.2);
     // the 85 ms being heard, below the plot
     const sy = H - Math.max(44, H * 0.13) / 2 - 4, half = HOP, at = Math.round(t * SR);
     const seg = new Float32Array(2 * half); for (let i = 0; i < 2 * half; i++) { const j = at - half + i; seg[i] = j >= 0 && j < fd.filmL.length ? (fd.filmL[j] + fd.filmR[j]) / 2 : 0; }
     hline(sy, r[0], r[0] + r[2]);
-    drawWave(seg, 0, 2 * half, r[0], r[0] + r[2], sy, Math.max(44, H * 0.13) * 0.4, C.text, 80, { alpha: 0.85 });
+    drawWave(seg, 0, 2 * half, r[0], r[0] + r[2], sy, Math.max(44, H * 0.13) * 0.4, INK, 80, { alpha: 0.95 });
     // labels
     const top = r[1], mid = r[1] + r[3] / 2, bot = r[1] + r[3];
     const wide = r[0] > 64;
@@ -304,6 +378,9 @@ export function createFilm(ui, dots) {
       { label: 'PHRASE AT', value: fmtTime(fd.phraseStart, 1), frac: fd.phraseStart / fd.songSec, color: C.amber },
       { label: 'MATCH', value: fmtDb(fd.passMatch[p]), frac: fd.passMatch[p] / 90, color: C.coral },
     ]);
+    const sc = SCENES[8 + p], fa = noteFade(t, sc.t1), right = phX > r[0] + r[2] * 0.62;
+    tag('Now playing', phX + (right ? -8 : 8), r[1] + 18, inkOf(t, sc.t0 + 0.3, 0.5), { color: PAL.ink, a: fa, align: right ? 'right' : 'left' });
+    tag(`${fmtInt(PASS_N[p])} / slice \u00b7 ${fmtDb(fd.passMatch[p])}`, r[0] + r[2] - 8, bot - 20, inkOf(t, sc.t0 + 0.7, 0.6), { color: INK, size: 13, a: fa, align: 'right' });
     return played;
   }
   function picRect() { const x = Math.max(36, W * 0.1); return [x, 8, W * 0.97 - x, H - 34]; }
@@ -312,12 +389,14 @@ export function createFilm(ui, dots) {
     const v1 = L <= 27 ? L : 27 + (L - 27) * (fd.reduced ? (tau > 0 ? 1 : 0) : ease(tau / 1.5));
     const fill = L * clamp(tau / 8.6, 0, 1);
     dots.drawPicture(r, 0, v1, fill);
-    vline(r[0] + clamp(fill / v1, 0, 1) * r[2], r[1], r[1] + r[3], 'rgba(242,246,248,0.3)');
+    vline(r[0] + clamp(fill / v1, 0, 1) * r[2], r[1], r[1] + r[3], 'rgba(255,255,255,0.6)', 1.2);
     const wide = r[0] > 64;
     label(wide ? '16 kHz' : '16k', r[0] - 4, r[1], { cls: 'tick', right: true }); label(wide ? '1 kHz' : '1k', r[0] - 4, r[1] + r[3] * (1 - Math.log(25) / Math.log(400)), { cls: 'tick', right: true, mid: true }); label(wide ? '40 Hz' : '40', r[0] - 4, r[1] + r[3] - 14, { cls: 'tick', right: true });
     label('0:00', r[0], r[1] + r[3] + 4, { cls: 'tick' }); label(fmtTime(v1, 0), r[0] + r[2], r[1] + r[3] + 4, { cls: 'tick', right: true });
     const j = clamp(Math.floor(fill * SR / HOP), 0, fd.S), drawn = fd.songCum[j];
     setDials(songDials(fill));
+    const fa = noteFade(t, 53);
+    tag('Nothing but copies', r[0] + r[2] - 8, r[1] + r[3] - 20, inkOf(t, 46, 0.7), { color: PAL.label, size: 13, align: 'right', a: fa });
     return drawn;
   }
   function songDials(at) {
@@ -334,16 +413,19 @@ export function createFilm(ui, dots) {
       { label: 'MATCH', value: fmtDb(fd.match), frac: fd.match / 90, color: C.coral },
     ];
   }
-  function sceneCloud(tc) {                                   // 14 and the result screen
+  function sceneCloud(tc, t, result) {                         // 14 and the result screen
     dots.drawCloud(tc);
     setDials(songDials(tc));
+    if (result) return;
+    const txt = fd.mode === 'keep' && fd.keep ? `${fmtInt(fd.keep.notes)} notes` : `${fmtDb(fd.match)} match`;
+    const ex = tag(txt, W * 0.06, H * 0.1, inkOf(t, 53.6, 0.6), { color: PAL.accent, size: 14 });
   }
 
   // ---------- one frame ----------
   function draw(t, opt = {}) {
     if (!fd) return;
     t = clamp(t, 0, opt.result ? 1e9 : FILM_LEN);
-    const i = sceneAt(Math.min(t, FILM_LEN - 1e-6)), sc = SCENES[i];
+    const i = sceneAt(Math.min(t, FILM_LEN - 1e-6));
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, ui.c2d.width, ui.c2d.height);
     const wantGl = i >= 8;
     if (wantGl !== glVisible) { glVisible = wantGl; ui.gl.style.visibility = wantGl ? 'visible' : 'hidden'; }
@@ -356,12 +438,12 @@ export function createFilm(ui, dots) {
     else if (i === 12) { big = fmtInt(scenePicture(t)); bigLabel = 'COPIES DRAWN'; }
     else {
       const tc = opt.result ? opt.songPos : fd.reduced ? fd.climaxStart + 3.5 : fd.climaxStart + (t - 53);
-      sceneCloud(fd.reduced && opt.result ? Math.floor(opt.songPos / 8) * 8 + 4 : tc);
+      sceneCloud(fd.reduced && opt.result ? Math.floor(opt.songPos / 8) * 8 + 4 : tc, t, opt.result);
       big = fmtInt(fd.copiesTotal); bigLabel = 'COPIES IN THE SONG';
     }
     endLabels();
     if (opt.result) { setText(ui.titleA, fd.title || 'Your song'); setOp(ui.titleA, 1); setText(ui.titleB, ''); setText(ui.capA, captionOf(SCENES[13])); setOp(ui.capA, 1); setText(ui.capB, ''); }
-    else { crossText(t, ui.titleA, ui.titleB, (s) => fill(s.title)); crossText(t, ui.capA, ui.capB, captionOf); }
+    else sceneText(t, !!opt.idle);
     setText(ui.big, big); setText(ui.bigLabel, bigLabel);
     setText(ui.scene, opt.result ? 'RESULT' : `${String(i + 1).padStart(2, '0')} / 14`);
     return i;
